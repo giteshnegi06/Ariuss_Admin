@@ -511,3 +511,9 @@ a.stat:hover { transform: translateY(-3px); box-shadow: 0 20px 40px -26px rgba(0
 .dpage span { font-size: 13px; color: var(--grey); }
 @media (max-width: 640px) { .dpage { flex-wrap: wrap; } .dpage .btn { order: 3; } }
 .tl__hours span { white-space: nowrap; }
+
+/* Site → Search bar: preview of the website's search pill */
+.sbx { display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 22px; margin-bottom: 22px; border-radius: 999px; background: var(--soft); font-size: 17px; color: var(--grey); }
+.sbx__ic { display: grid; color: var(--ink); }
+.sbx b { font-weight: 400; color: var(--ink); display: inline-block; animation: sbxIn .5s ease; }
+@keyframes sbxIn { from { opacity: 0; transform: translateY(8px); } }

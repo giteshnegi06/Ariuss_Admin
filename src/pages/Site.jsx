@@ -11,11 +11,12 @@ export default function Site() {
     <div className="page">
       <Head title="Site" sub="What visitors see on the website">
         <div className="tabs">
-          {[["hero", "Home hero"], ["cats", "Categories"], ["contact", "Contact & social"]].map(([k, v]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{v}</button>)}
+          {[["hero", "Home hero"], ["cats", "Categories"], ["search", "Search bar"], ["contact", "Contact & social"]].map(([k, v]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{v}</button>)}
         </div>
       </Head>
       {tab === "hero" && <Hero />}
       {tab === "cats" && <Cats />}
+      {tab === "search" && <SearchBar />}
       {tab === "contact" && <Contact />}
     </div>
   );
@@ -228,6 +229,60 @@ function Contact() {
         ))}
       </div>
       <div className="row end mt"><button className="btn" disabled={busy}>{busy ? "Saving…" : "Save changes"}</button></div>
+    </form>
+  );
+}
+
+/* The website's search bar: the words that rotate after "Search for …" and the Popular chips
+   shown when the search opens. Saved as settings, one item per line; empty = the built-in lists. */
+export const DEFAULT_WORDS = ["basin mixers", "rain showers", "wall-hung vanities", "LED mirror cabinets", "matte black taps", "PVC vanities", "smart mirrors"];
+export const DEFAULT_POPULAR = ["Basin mixer", "Rain shower", "Wall-hung vanity", "LED mirror", "Matte black", "PVC", "HDHMR", "Smart"];
+const lines = (v, dflt) => { const l = String(v || "").split("\n").map((x) => x.trim()).filter(Boolean); return l.length ? l : dflt; };
+const clean = (list) => [...new Set(list.map((x) => x.trim().slice(0, 40)).filter(Boolean))].slice(0, 12);
+
+function SearchBar() {
+  const { data } = useApi("/settings");
+  const [words, setWords] = useState(null);
+  const [popular, setPopular] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [i, setI] = useState(0);
+  const toast = useToast();
+  useEffect(() => { if (data) { setWords(lines(data.searchWords, DEFAULT_WORDS)); setPopular(lines(data.searchPopular, DEFAULT_POPULAR)); } }, [data]);
+  // live preview of the rotating word
+  useEffect(() => { const t = setInterval(() => setI((n) => n + 1), 2000); return () => clearInterval(t); }, []);
+  if (!words) return <Spinner />;
+
+  const saved = [lines(data.searchWords, DEFAULT_WORDS).join("\n"), lines(data.searchPopular, DEFAULT_POPULAR).join("\n")];
+  const dirty = words.join("\n") !== saved[0] || popular.join("\n") !== saved[1];
+  const save = async (e) => {
+    e.preventDefault();
+    if (!words.length) return toast.error("Add at least one rotating word");
+    setBusy(true);
+    try {
+      const s = await api("/settings", { method: "PUT", body: { searchWords: clean(words).join("\n"), searchPopular: clean(popular).join("\n") } });
+      setWords(lines(s.searchWords, DEFAULT_WORDS)); setPopular(lines(s.searchPopular, DEFAULT_POPULAR));
+      Object.assign(data, s);
+      toast("Search bar saved. It updates on the website right away.");
+    } catch (x) { toast.error(x); } finally { setBusy(false); }
+  };
+  const reset = () => { setWords(DEFAULT_WORDS); setPopular(DEFAULT_POPULAR); };
+
+  return (
+    <form className="card form" onSubmit={save}>
+      <div className="sbx">
+        <span className="sbx__ic"><Icon name="search" size={18} /></span>
+        <span>Search for <b key={i}>{words[i % words.length] || "…"}</b></span>
+      </div>
+      <Field label="Rotating words" hint={`Shown one after another after “Search for”. Type and press Enter. Up to 12. (${words.length}/12)`} full>
+        <Chips value={words} onChange={(v) => setWords(clean(v))} placeholder="e.g. rain showers" />
+      </Field>
+      <Field label="Popular searches" hint={`Chips shown when a visitor opens the search; clicking one searches for it. Up to 12. (${popular.length}/12)`} full>
+        <Chips value={popular} onChange={(v) => setPopular(clean(v))} placeholder="e.g. Matte black" />
+      </Field>
+      <div className="row end gap8 mt">
+        <button type="button" className="btn btn--line" onClick={reset}>Use the original lists</button>
+        <button className="btn" disabled={busy || !dirty}>{busy ? "Saving…" : "Save changes"}</button>
+      </div>
     </form>
   );
 }
