@@ -11,7 +11,7 @@ export default function Site() {
     <div className="page">
       <Head title="Site" sub="What visitors see on the website">
         <div className="tabs">
-          {[["hero", "Home hero"], ["cats", "Categories"], ["search", "Search bar"], ["contact", "Contact & social"]].map(([k, v]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{v}</button>)}
+          {[["hero", "Home"], ["cats", "Categories"], ["search", "Search bar"], ["contact", "Contact & social"]].map(([k, v]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{v}</button>)}
         </div>
       </Head>
       {tab === "hero" && <Hero />}
