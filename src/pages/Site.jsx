@@ -1,21 +1,21 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
-import { Drawer, Field, Icon, Select, Spinner, Toggle, useApi, useToast } from "../ui";
+import { Drawer, Field, Icon, Spinner, Toggle, useApi, useToast } from "../ui";
 import { Chips, ImageUpload, imgSrc, useUploads } from "../media";
 import { Head } from "./Dashboard";
 
-/* Website content: home hero, category pages, contact details & social links. */
+/* Website content: home hero & inspiration gallery, search bar, contact details & social links.
+   (Categories live on the Products page.) */
 export default function Site() {
   const [tab, setTab] = useState("hero");
   return (
     <div className="page">
       <Head title="Site" sub="What visitors see on the website">
         <div className="tabs">
-          {[["hero", "Home"], ["cats", "Categories"], ["search", "Search bar"], ["contact", "Contact & social"]].map(([k, v]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{v}</button>)}
+          {[["hero", "Home"], ["search", "Search bar"], ["contact", "Contact & social"]].map(([k, v]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{v}</button>)}
         </div>
       </Head>
       {tab === "hero" && <Hero />}
-      {tab === "cats" && <Cats />}
       {tab === "search" && <SearchBar />}
       {tab === "contact" && <Contact />}
     </div>
@@ -77,7 +77,94 @@ function Hero() {
         ))}
       </div>
       <SlideForm s={edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); reload(); }} />
+
+      <Inspiration />
     </>
+  );
+}
+
+/* The "Inspiration" photo gallery further down the home page. Photos repeat in a pattern of five
+   (one wide, one square, three tall), so any number works; five or ten look best. */
+function Inspiration() {
+  const { data: list, reload, setData } = useApi("/inspiration");
+  const [edit, setEdit] = useState(null);
+  const toast = useToast();
+  const order = async (i, dir) => {
+    const ids = list.map((s) => s.id);
+    [ids[i], ids[i + dir]] = [ids[i + dir], ids[i]];
+    try { setData(await api("/inspiration/order", { method: "PUT", body: { ids } })); } catch (e) { toast.error(e); }
+  };
+  const toggle = async (s, active) => {
+    setData((l) => l.map((x) => (x.id === s.id ? { ...x, active } : x)));
+    try { await api(`/inspiration/${s.id}`, { method: "PUT", body: { img: s.img, alt: s.alt, active } }); } catch (e) { toast.error(e); reload(); }
+  };
+  const shown = (list || []).filter((s) => s.active).length;
+
+  return (
+    <>
+      <div className="card__h mt2">
+        <div><h3>Inspiration gallery</h3><span className="muted sm">{list ? `${shown} photo${shown === 1 ? "" : "s"} on the home page` : "Photos further down the home page"}</span></div>
+        <button className="btn btn--line" onClick={() => setEdit({ img: "", alt: "", active: true })}><Icon name="plus" size={16} />Add photo</button>
+      </div>
+      {!list ? <Spinner /> : (
+        <div className="slides">
+          {list.map((s, i) => (
+            <article key={s.id} className={`sl${s.active ? "" : " off"}`}>
+              <div className="sl__m sl__m--photo" style={s.image?.blur ? { backgroundImage: `url(${s.image.blur})`, backgroundSize: "cover" } : undefined}>
+                <img src={imgSrc(s.image, s.img, 640)} alt="" loading="lazy" decoding="async" />
+                <span className="sl__n">{i + 1}</span>
+              </div>
+              <div className="sl__b">
+                <p>{s.alt || <span className="muted">No description</span>}</p>
+                <div className="row between">
+                  <div className="row gap4">
+                    <button className="ib" disabled={!i} onClick={() => order(i, -1)} aria-label="Move up"><Icon name="up" size={16} /></button>
+                    <button className="ib" disabled={i === list.length - 1} onClick={() => order(i, 1)} aria-label="Move down"><Icon name="down" size={16} /></button>
+                    <button className="ib" onClick={() => setEdit(s)} aria-label="Edit"><Icon name="edit" size={16} /></button>
+                  </div>
+                  <Toggle on={s.active} onChange={(v) => toggle(s, v)} label="Show photo" />
+                </div>
+              </div>
+            </article>
+          ))}
+          {!list.length && <p className="muted">No photos yet. The gallery is hidden on the website until you add one.</p>}
+        </div>
+      )}
+      <InspoForm s={edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); reload(); }} />
+    </>
+  );
+}
+
+function InspoForm({ s, onClose, onSaved }) {
+  const [f, setF] = useState({});
+  const [busy, setBusy] = useState(false);
+  const toast = useToast();
+  const uploads = useUploads(!!s);
+  useEffect(() => { if (s) setF(s); }, [s]);
+  const close = () => { uploads.cleanup(); onClose(); };
+  const save = async (e) => {
+    e.preventDefault();
+    if (!f.img) return toast.error("Add a photo first.");
+    setBusy(true);
+    try {
+      await api(s.id ? `/inspiration/${s.id}` : "/inspiration", { method: s.id ? "PUT" : "POST", body: { img: f.img, alt: f.alt || "", active: f.active !== false } });
+      toast(s.id ? "Photo saved" : "Photo added to the gallery"); uploads.cleanup(); onSaved();
+    } catch (x) { toast.error(x); } finally { setBusy(false); }
+  };
+  const remove = async () => {
+    if (!(await toast.confirm({ title: "Remove this photo?", body: "It will be taken off the home page.", ok: "Remove", danger: true }))) return;
+    try { await api(`/inspiration/${s.id}`, { method: "DELETE" }); toast("Photo removed"); onSaved(); } catch (e) { toast.error(e); }
+  };
+  return (
+    <Drawer open={!!s} onClose={close} title={s?.id ? "Edit photo" : "New photo"}
+      footer={<>{s?.id ? <button className="btn btn--ghost btn--danger-t" onClick={remove}><Icon name="trash" size={16} />Delete</button> : <span />}<button className="btn" form="inf" disabled={busy}>{busy ? "Saving…" : "Save"}</button></>}>
+      <form id="inf" className="form" onSubmit={save}>
+        <ImageUpload label="Photo" ratio="4 / 3" width={1400} value={f.img || ""} image={f.image} onUploaded={uploads.track}
+          onChange={(url, m) => setF((x) => ({ ...x, img: url, image: m ? { url, srcset: m.srcset } : null }))}
+          hint="A wide, bright bathroom shot works best. It is cropped to fit its spot in the gallery." />
+        <Field label="Description" hint="For screen readers and search engines, e.g. “Oak vanity with a stone basin”."><input value={f.alt || ""} onChange={(e) => setF((x) => ({ ...x, alt: e.target.value }))} maxLength={200} /></Field>
+      </form>
+    </Drawer>
   );
 }
 
@@ -108,99 +195,6 @@ function SlideForm({ s, onClose: closeDrawer, onSaved }) {
         <Field label="Description" hint="For screen readers."><input value={f.alt || ""} onChange={set("alt")} /></Field>
       </form>
     </Drawer>
-  );
-}
-
-const NEW_CAT = { name: "", short: "", tagline: "", intro: "", hero: "", tile: "", specs: [["", ""]], filterKey: "type", filterLabel: "Type", options: [] };
-
-function Cats() {
-  const { data, setData, reload } = useApi("/categories");
-  const [edit, setEdit] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const toast = useToast();
-  const uploads = useUploads(!!edit);
-  if (!data) return <Spinner />;
-  const isNew = edit && !edit.key;
-  const close = () => { uploads.cleanup(); setEdit(null); };
-
-  const save = async (e) => {
-    e.preventDefault();
-    setBusy(true);
-    const { heroImage, tileImage, products, ...body } = edit;
-    try {
-      const c = await api(isNew ? "/categories" : `/categories/${edit.key}`, { method: isNew ? "POST" : "PUT", body });
-      setData((l) => (isNew ? [...l, c] : l.map((x) => (x.key === c.key ? c : x))));
-      toast(isNew ? `${c.name} added. Add products to it from the Products page.` : "Category saved");
-      uploads.cleanup(); setEdit(null);
-    } catch (x) { toast.error(x); } finally { setBusy(false); }
-  };
-  const remove = async () => {
-    if (edit.products) return toast.error(`${edit.name} still has ${edit.products} product${edit.products === 1 ? "" : "s"}. Move or delete them first.`);
-    if (!(await toast.confirm({ title: `Delete ${edit.name}?`, body: "The category and its page will be removed from the website.", ok: "Delete", danger: true }))) return;
-    try { await api(`/categories/${edit.key}`, { method: "DELETE" }); setData((l) => l.filter((x) => x.key !== edit.key)); toast("Category deleted"); close(); }
-    catch (x) { toast.error(x); reload(); }
-  };
-
-  const set = (k) => (e) => setEdit((c) => ({ ...c, [k]: e?.target ? e.target.value : e }));
-  const setSpec = (i, j) => (e) => setEdit((c) => ({ ...c, specs: c.specs.map((s, n) => (n === i ? s.map((v, m) => (m === j ? e.target.value : v)) : s)) }));
-  const img = (k) => (url, m) => setEdit((c) => c && ({ ...c, [k]: url, [`${k}Image`]: m ? { url, srcset: m.srcset } : null }));
-
-  return (
-    <>
-      <div className="cats">
-        {data.map((c) => (
-          <article key={c.key} className="cat" onClick={() => setEdit({ ...c, specs: c.specs?.length ? c.specs : [["", ""]] })}>
-            <div className="cat__im" style={c.tileImage?.blur ? { backgroundImage: `url(${c.tileImage.blur})` } : undefined}>
-              {c.tile ? <img src={imgSrc(c.tileImage, c.tile, 960)} alt="" loading="lazy" decoding="async" /> : <Icon name="box" size={28} />}
-            </div>
-            <div><span>{c.products} product{c.products === 1 ? "" : "s"}{c.options?.length ? ` · ${c.options.length} ${(c.filterLabel || "type").toLowerCase()} option${c.options.length === 1 ? "" : "s"}` : ""}</span><h3>{c.name}</h3><p>{c.tagline || <span className="muted">No tagline</span>}</p><b className="lnk">Edit<Icon name="right" size={14} /></b></div>
-          </article>
-        ))}
-        <button className="cat cat--new" onClick={() => setEdit({ ...NEW_CAT, specs: [["", ""]] })}>
-          <i><Icon name="plus" size={22} /></i><b>New category</b><span>e.g. Bath tubs, Sinks, Tiles</span>
-        </button>
-      </div>
-      <Drawer open={!!edit} onClose={close} wide title={isNew ? "New category" : edit?.name}
-        footer={<>
-          {!isNew ? <button type="button" className="btn btn--ghost btn--danger-t" onClick={remove}><Icon name="trash" size={16} />Delete</button> : <span />}
-          <div className="row gap8"><button type="button" className="btn btn--ghost" onClick={close}>Cancel</button><button className="btn" form="cf" disabled={busy}>{busy ? "Saving…" : isNew ? "Create category" : "Save"}</button></div>
-        </>}>
-        {edit && (
-          <form id="cf" className="form" onSubmit={save}>
-            <div className="grid2">
-              <Field label="Name"><input value={edit.name} onChange={set("name")} required placeholder="Bath Tubs" autoFocus={isNew} /></Field>
-              <Field label="Short name" hint="Used in tabs and menus"><input value={edit.short || ""} onChange={set("short")} placeholder="Tubs" /></Field>
-              <Field label="Tagline" full><input value={edit.tagline || ""} onChange={set("tagline")} placeholder="Soak in style" /></Field>
-              <Field label="Intro" full><textarea rows={3} value={edit.intro || ""} onChange={set("intro")} /></Field>
-            </div>
-
-            <h4 className="dh">Product filter</h4>
-            <div className="grid2">
-              <Field label="Filter by"><Select value={edit.filterKey || "type"} onChange={(v) => setEdit((c) => ({ ...c, filterKey: v, filterLabel: !c.filterLabel || ["Type", "Material"].includes(c.filterLabel) ? (v === "type" ? "Type" : "Material") : c.filterLabel }))}
-                options={[{ value: "type", label: "Type" }, { value: "material", label: "Material" }]} /></Field>
-              <Field label="Label on the site"><input value={edit.filterLabel || ""} onChange={set("filterLabel")} placeholder="Type" /></Field>
-              <div className="fld fld--full"><span>Choices</span><Chips value={edit.options || []} onChange={set("options")} placeholder="e.g. Freestanding, press Enter" /><small>Shown as filter buttons on the category page, and offered when adding a product.</small></div>
-            </div>
-
-            <h4 className="dh">Photos</h4>
-            <div className="grid2">
-              <ImageUpload label="Tile (category card)" ratio="16 / 10" value={edit.tile || ""} image={edit.tileImage} onUploaded={uploads.track} onChange={img("tile")} />
-              <ImageUpload label="Hero (top of the category page)" ratio="16 / 10" width={1600} value={edit.hero || ""} image={edit.heroImage} onUploaded={uploads.track} onChange={img("hero")} />
-            </div>
-
-            <h4 className="dh">Key specs</h4>
-            {edit.specs.map((s, i) => (
-              <div className="grid2 tight spec" key={i}>
-                <input value={s[0]} onChange={setSpec(i, 0)} placeholder="Solid brass" />
-                <div className="row gap4"><input value={s[1]} onChange={setSpec(i, 1)} placeholder="Lead-free body" />
-                  <button type="button" className="ib" onClick={() => setEdit((c) => ({ ...c, specs: c.specs.length > 1 ? c.specs.filter((_, n) => n !== i) : [["", ""]] }))} aria-label="Remove spec"><Icon name="x" size={15} /></button></div>
-              </div>
-            ))}
-            <button type="button" className="btn btn--line mt" onClick={() => setEdit((c) => ({ ...c, specs: [...c.specs, ["", ""]] }))}><Icon name="plus" size={15} />Add spec</button>
-          </form>
-        )}
-      </Drawer>
-    </>
   );
 }
 

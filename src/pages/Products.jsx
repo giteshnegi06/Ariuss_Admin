@@ -4,6 +4,7 @@ import { api, qs } from "../api";
 import { Drawer, Empty, Field, Icon, Select, Spinner, Toggle, useApi, useToast } from "../ui";
 import { ImageUpload, imgSrc, useUploads } from "../media";
 import { Head } from "./Dashboard";
+import Categories from "./Categories";
 
 const BLANK = { cat: "", series: "", name: "", code: "", type: "", material: "", size: "", img: "", image: null, badge: "", finishes: "", features: "", desc: "", published: true };
 
@@ -12,12 +13,13 @@ export default function Products() {
   const [cat, setCat] = useState("");
   const [q, setQ] = useState("");
   const [edit, setEdit] = useState(null); // product or BLANK
+  const [view, setView] = useState(() => (sp.get("view") === "categories" ? "cats" : "list"));
   const { data: cats } = useApi("/categories");
   const { data, reload, setData } = useApi(`/products${qs({ cat })}`);
   const toast = useToast();
 
   useEffect(() => {
-    if (sp.get("new")) { setEdit({ ...BLANK, cat: cats?.[0]?.key || "" }); setSp({}, { replace: true }); }
+    if (sp.get("new")) { setView("list"); setEdit({ ...BLANK, cat: cats?.[0]?.key || "" }); setSp({}, { replace: true }); }
     const id = sp.get("open");
     if (id) api(`/products/${id}`).then((p) => setEdit(p)).catch(toast.error).finally(() => setSp({}, { replace: true }));
   }, [sp]); // eslint-disable-line
@@ -33,9 +35,14 @@ export default function Products() {
 
   return (
     <div className="page">
-      <Head title="Products" sub={data ? `${data.length} products · ${live} live on the site` : "Catalogue"}>
-        <button className="btn" onClick={() => setEdit({ ...BLANK, cat: cat || cats?.[0]?.key || "" })}><Icon name="plus" size={16} />New product</button>
+      <Head title="Products" sub={view === "cats" ? `${cats ? `${cats.length} categories · ` : ""}each one is a page on the website` : data ? `${data.length} products · ${live} live on the site` : "Catalogue"}>
+        <div className="tabs">
+          {[["list", "Products"], ["cats", "Categories"]].map(([k, v]) => <button key={k} className={view === k ? "on" : ""} onClick={() => setView(k)}>{v}</button>)}
+        </div>
+        {view === "list" && <button className="btn" onClick={() => setEdit({ ...BLANK, cat: cat || cats?.[0]?.key || "" })}><Icon name="plus" size={16} />New product</button>}
       </Head>
+
+      {view === "cats" ? <Categories /> : <>
 
       <div className="bar">
         <div className="tabs">
@@ -58,6 +65,7 @@ export default function Products() {
           ))}
         </div>
       )}
+      </>}
 
       <ProductForm p={edit} cats={cats || []} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); reload(); }} />
     </div>

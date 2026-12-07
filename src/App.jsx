@@ -87,6 +87,7 @@ const AFFECTS = {
   products: ["/products", "/categories", "/dashboard"],
   categories: ["/categories", "/products"],
   slides: ["/hero-slides"],
+  inspiration: ["/inspiration"],
   settings: ["/settings"],
   dealers: ["/dealers"],
   users: ["/users", "/dashboard"],
